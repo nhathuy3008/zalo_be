@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Zalo Clone Full</title>
+<style>
+body{
+    font-family:Arial;
+    padding:20px;
+    display:flex;
+    gap:30px;
+}
+
+/* danh sách phòng – user */
+#rooms,#users{
+    width:250px;
+    border:1px solid #ccc;
+    padding:10px;
+    height:450px;
+    overflow-y:auto;
+}
+
+#messages{
+    width:500px;
+    height:450px;
+    border:1px solid #ddd;
+    padding:10px;
+    overflow-y:auto;
+}
+
+.room-item,.user-item{
+    padding:10px;
+    cursor:pointer;
+    border-bottom:1px solid #eee;
+}
+.room-item:hover,.user-item:hover{
+    background:#f1f1f1;
+}
+
+/* ============================
+      KHUNG TIN NHẮN
+   ============================ */
+.msg-box{
+    width:100%;
+    display:flex;
+    margin:10px 0;
+}
+
+/* tin của mình → bên phải */
+.msg-box.me{
+    justify-content:flex-end;
+}
+
+/* tin của người khác → bên trái */
+.msg-box.other{
+    justify-content:flex-start;
+}
+
+/* bubble */
+.msg{
+    padding:10px;
+    border-radius:10px;
+    max-width:70%;
+    word-break:break-word;
+}
+
+/* bubble của mình */
+.msg.me{
+    background:#d1ffd6;
+    text-align:right;
+}
+
+/* bubble người khác */
+.msg.other{
+    background:#f1f1f1;
+    text-align:left;
+}
+
+/* hình ảnh – video */
+img.chat-img, video.chat-video{
+    max-width:200px;
+    border-radius:5px;
+    margin-top:5px;
+    display:block;
+}
+
+/* ============================
+      REACTION
+   ============================ */
+.reaction-container{
+    margin-top:4px;
+    display:flex;
+    gap:4px;
+}
+.reaction-badge{
+    background:#eee;
+    padding:2px 6px;
+    border-radius:12px;
+}
+
+/* menu chọn reaction */
+.reaction-menu{
+    position:absolute;
+    background:white;
+    padding:6px 10px;
+    display:flex;
+    gap:6px;
+    border-radius:25px;
+    box-shadow:0 2px 10px rgba(0,0,0,0.2);
+    z-index:99999;
+}
+.reaction-menu span{
+    font-size:22px;
+    cursor:pointer;
+}
+
+/* viewer / camera / editor */
+#imageViewer,#cameraModal,#editorModal{
+    position:fixed;
+    top:0; left:0; right:0; bottom:0;
+    background:rgba(0,0,0,0.8);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    z-index:999999;
+}
+
+#viewerImg{max-width:90%;max-height:90%;}
+#cameraPreview{width:90%;max-width:500px;background:#000;border-radius:10px;}
+#editorCanvas{max-width:90%;border:2px solid #fff;}
+
+#replyBar{
+    background:#eef;
+    padding:5px;
+    margin-bottom:5px;
+    border-left:4px solid #57a9ff;
+}
+
+/* highlight */
+.highlight-msg{
+    animation: flashMsg 1s ease-in-out 3;
+}
+
+@keyframes flashMsg{
+    0%{ background: yellow; }
+    50%{ background: transparent; }
+    100%{ background: yellow; }
+}
+
+/* sticker popup */
+#stickerPanel{
+    position:fixed;
+    bottom:80px;
+    left:50%;
+    transform:translateX(-50%);
+    width:320px;
+    height:260px;
+    background:white;
+    border-radius:10px;
+    box-shadow:0 2px 10px rgba(0,0,0,0.25);
+    padding:10px;
+    overflow-y:auto;
+    display:none;
+    z-index:999999;
+}
+
+#stickerList{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+}
+.sticker-item{
+    font-size:40px;
+    width:55px;
+    height:55px;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    background:#f7f7f7;
+    border-radius:8px;
+    cursor:pointer;
+}
+
+.reply-preview{
+    cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<div>
+    <h3>Đăng nhập</h3>
+    <input id="username" placeholder="username"><br><br>
+    <input id="password" type="password" placeholder="password"><br><br>
+    <button id="loginBtn">Login</button>
+
+    <div id="users">
+        <h3>Tìm user</h3>
+        <input id="searchUser">
+        <div id="userResults"></div>
+    </div>
+
+    <h3>Danh sách phòng</h3>
+    <div id="rooms">—</div>
+</div>
+
+<!-- CHAT BOX -->
+<div id="chat-box" style="display:none;">
+    <h3>Đang chat với: <span id="chatWithName"></span></h3>
+
+    <div id="replyBar" style="display:none;"></div>
+
+    <div id="messages"></div>
+
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
+
+        <button id="openCameraBtn"
+            style="width:40px;height:40px;border-radius:50%;
+            background:#57a9ff;color:white;font-size:20px;">📷</button>
+
+        <button id="openVideoBtn"
+            style="width:40px;height:40px;border-radius:50%;
+            background:#ff5f5f;color:white;font-size:20px;">🎥</button>
+
+        <input id="messageInput" placeholder="Nhập tin..."
+            style="flex:1;height:40px;padding:0 10px;">
+
+        <input type="file" id="fileInput">
+
+        <button id="sendFileBtn">📁</button>
+        <button id="sendBtn">Send</button>
+
+        <button id="openStickerBtn"
+            style="width:40px;height:40px;border-radius:50%;
+            background:#ffd22b;font-size:22px;">😀</button>
+    </div>
+</div>
+
+<!-- CAMERA MODAL -->
+<div id="cameraModal">
+    <video id="cameraPreview" autoplay playsinline></video>
+    <canvas id="cameraCanvas" style="display:none;"></canvas>
+
+    <div style="margin-top:15px;display:flex;gap:10px;">
+        <button id="cameraCaptureBtn">📸 Chụp</button>
+        <button id="cameraRecordBtn">⏺ Quay</button>
+        <button id="cameraStopBtn" style="display:none;">⏹ Dừng</button>
+        <button id="cameraCloseBtn">❌ Đóng</button>
+    </div>
+</div>
+
+<!-- EDITOR PREVIEW -->
+<div id="editorModal">
+    <canvas id="editorCanvas"></canvas>
+    <input id="editorText" placeholder="Chèn chữ..." style="margin:10px;width:300px;">
+    <div style="margin:10px; display:flex; gap:10px; align-items:center;">
+    <button id="decreaseFont" style="padding:5px 10px;">A−</button>
+    <button id="increaseFont" style="padding:5px 10px;">A+</button>
+
+    <label style="color:white;">Màu:</label>
+    <input type="color" id="colorPicker" value="#ffffff" style="width:40px;height:30px;">
+    <div style="margin:10px;display:flex;gap:10px;">
+    <input id="editorText" placeholder="Nhập chữ..." style="padding:5px;width:200px;">
+    <input type="color" id="colorPicker" value="#ffffff">
+    <button id="increaseFont">A+</button>
+    <button id="decreaseFont">A-</button>
+</div>
+
+</div>
+
+    <div style="gap:10px;display:flex;">
+        <button id="cancelPreview">Huỷ</button>
+        <button id="sendPreview">Gửi</button>
+    </div>
+</div>
+
+<!-- FULL VIEW -->
+<div id="imageViewer"><img id="viewerImg"></div>
+
+<!-- STICKER POPUP -->
+<div id="stickerPanel">
+    <h4>Sticker</h4>
+    <div id="stickerList"></div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+// =======================================================
+// GLOBAL
+// =======================================================
+const API_URL = "http://localhost:3000";
+
+let token = "",
+    userId = "",
+    socket,
+    currentRoom = null;
+
+let replyTarget = null;
+
+// camera
+let cameraStream = null,
+    mediaRecorderVideo = null,
+    videoChunks = [];
+
+let previewBlob = null,
+    previewType = null;
+
+
+// =======================================================
+// STICKER (GIF) — TENOR API
+// =======================================================
+openStickerBtn.onclick = () => {
+    if (stickerPanel.style.display === "block") {
+        stickerPanel.style.display = "none";
+        return;
+    }
+
+    stickerPanel.style.display = "block";
+
+    // LOAD GIF LOCAL (không dùng API)
+    loadGifStickersLocal();
+};
+async function loadGifStickersLocal() {
+    stickerList.innerHTML = "<div style='padding:10px;'>⏳ Loading...</div>";
+
+    const gifs = [
+        "https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif",
+        "https://media.giphy.com/media/5GoVLqeAOo6PK/giphy.gif",
+        "https://media.giphy.com/media/3o7aD2saalBwwftBIY/giphy.gif",
+        "https://media.giphy.com/media/l0HlOvJ7yaacpuSas/giphy.gif",
+        "https://media.giphy.com/media/8FenGw2sVYH8A/giphy.gif",
+        "https://media.giphy.com/media/xT5LMC5YSxRZ3V8O3C/giphy.gif",
+        "https://media.giphy.com/media/1BXa2alBjrCXC/giphy.gif",
+        "https://media.giphy.com/media/11e0WQhAIpI2f6/giphy.gif",
+        "https://media.giphy.com/media/ZqlvCTNHpqrio/giphy.gif",
+        "https://media.giphy.com/media/f9k1tV7HyORcngKF8v/giphy.gif",
+
+        "https://media.giphy.com/media/13CoXDiaCcCoyk/giphy.gif",
+        "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif",
+        "https://media.giphy.com/media/j5nG1XyCE1F8U/giphy.gif",
+        "https://media.giphy.com/media/3oriO7A7bt1wsEP4cw/giphy.gif",
+        "https://media.giphy.com/media/12hz5VjQYiPvBS/giphy.gif",
+        "https://media.giphy.com/media/26xBukhUQF6Cl9KFG/giphy.gif",
+        "https://media.giphy.com/media/ADgfsbHcS62Jy/giphy.gif",
+        "https://media.giphy.com/media/3oFzmeVZlPoXHzkwzO/giphy.gif",
+        "https://media.giphy.com/media/l4FGuhL4U2WyjdkaY/giphy.gif",
+        "https://media.giphy.com/media/3oEjHCWdU7F4N5uHhK/giphy.gif",
+
+        "https://media.giphy.com/media/l0HlyLQsbvhciVgda/giphy.gif",
+        "https://media.giphy.com/media/kEKcOWl8RMLde/giphy.gif",
+        "https://media.giphy.com/media/l0HlBO7eyXzSZkJri/giphy.gif",
+        "https://media.giphy.com/media/3o7bu3XilJ5BOiSGic/giphy.gif",
+        "https://media.giphy.com/media/3o6GbukcK4QfuvpPyo/giphy.gif",
+        "https://media.giphy.com/media/5xaOcLBK2V5dTjDTmfi/giphy.gif",
+        "https://media.giphy.com/media/26n6WywJyh39n1pBu/giphy.gif",
+        "https://media.giphy.com/media/3oKIPwoeGErMmaI43S/giphy.gif",
+        "https://media.giphy.com/media/l0HlGY22Zy0S6zTN6/giphy.gif",
+        "https://media.giphy.com/media/10dU7AN7xsi1I4/giphy.gif",
+
+        "https://media.giphy.com/media/l0MYwONBGDS7aPGOk/giphy.gif",
+        "https://media.giphy.com/media/xT5LMHxhOfscxPfIfm/giphy.gif",
+        "https://media.giphy.com/media/26tPoyDhjiJ2g7rEs/giphy.gif",
+        "https://media.giphy.com/media/3o6ZsZKn7xH5C85zpu/giphy.gif",
+        "https://media.giphy.com/media/7z3dQp1sqVhbi/giphy.gif",
+        "https://media.giphy.com/media/xT0xeuOy2Fcl9vDGiA/giphy.gif",
+        "https://media.giphy.com/media/xUA7bdpLxQhsSQdyog/giphy.gif",
+        "https://media.giphy.com/media/l0ExdMHUDKteztyfe/giphy.gif",
+        "https://media.giphy.com/media/l0HlHFRbmaZtGZC3W/giphy.gif",
+        "https://media.giphy.com/media/3o6Mbbs879H9n1tG52/giphy.gif",
+
+        "https://media.giphy.com/media/l0HlCq0uZpP7FpCYo/giphy.gif",
+        "https://media.giphy.com/media/3oKIPCSX4UHmuS41TG/giphy.gif",
+        "https://media.giphy.com/media/3o6nUTyQpWw2v3KFyM/giphy.gif",
+        "https://media.giphy.com/media/l0HlFzKWEhJv1oE2E/giphy.gif",
+        "https://media.giphy.com/media/3oEdv0O3HdJ4JoyiRW/giphy.gif",
+        "https://media.giphy.com/media/xT0xem3aJUcQrGwYVi/giphy.gif",
+        "https://media.giphy.com/media/3o6ZtqMJrjke3nsaq8/giphy.gif",
+        "https://media.giphy.com/media/3oEjHUtVwPwdLnKqHC/giphy.gif",
+        "https://media.giphy.com/media/3oriO7A7bt1wsEP4cw/giphy.gif",
+        "https://media.giphy.com/media/3o85xoi6nNqJQJ95Qc/giphy.gif"
+    ];
+
+    stickerList.innerHTML = "";
+
+    gifs.forEach(url => {
+        let div = document.createElement("div");
+        div.className = "sticker-item";
+
+        let img = document.createElement("img");
+        img.src = url;
+        img.style.width = "55px";
+        img.style.height = "55px";
+        img.style.objectFit = "cover";
+        img.style.borderRadius = "6px";
+
+        img.onclick = () => sendGifSticker(url);
+
+        div.appendChild(img);
+        stickerList.appendChild(div);
+    });
+}
+
+
+
+
+
+
+
+
+function sendGifSticker(url) {
+    socket.emit("send_message", {
+        roomId: currentRoom._id,
+        sender: userId,
+        file: url,
+        fileType: "gif",
+        fileName: "sticker.gif",
+        isSticker: true,
+        replyTo: replyTarget ? replyTarget._id : null
+    });
+
+    stickerPanel.style.display = "none";
+    replyTarget = null;
+    replyBar.style.display = "none";
+}
+
+
+
+// =======================================================
+// LOGIN
+// =======================================================
+loginBtn.onclick = async () => {
+    let r = await fetch(`${API_URL}/api/accounts/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            username: username.value,
+            password: password.value
+        })
+    });
+
+    let d = await r.json();
+    if (!r.ok) return alert(d.message);
+
+    token = d.token;
+    userId = d.account.id;
+
+    socket = io(API_URL);
+
+    socket.on("new_message", m => {
+        if (currentRoom && m.roomId === currentRoom._id)
+            addMsg(m);
+    });
+
+    socket.on("message_reacted", dt => {
+        let box = document.querySelector(`.msg-box[data-id="${dt.messageId}"]`);
+        if (box)
+            renderReactions(dt.reactions, box.querySelector(".reaction-container"));
+    });
+
+    loadRooms();
+};
+
+
+// =======================================================
+// LOAD ROOMS
+// =======================================================
+async function loadRooms() {
+    let r = await fetch(`${API_URL}/api/rooms/my-rooms`, {
+        headers: { Authorization: "Bearer " + token }
+    });
+
+    let d = await r.json();
+    rooms.innerHTML = "";
+
+    d.rooms.forEach(room => {
+        let div = document.createElement("div");
+        div.className = "room-item";
+
+        if (room.type === "private") {
+            let p = room.members.find(x => x._id !== userId);
+            div.innerText = p?.fullName || "Chat riêng";
+        } else div.innerText = room.name;
+
+        div.onclick = () => openRoom(room);
+        rooms.appendChild(div);
+    });
+}
+
+
+// =======================================================
+// OPEN ROOM
+// =======================================================
+async function openRoom(room) {
+    currentRoom = room;
+
+    document.getElementById("chat-box").style.display = "block";
+
+    let p = room.members.find(m => m._id !== userId);
+    chatWithName.innerText = p?.fullName || room.name;
+
+    messages.innerHTML = "";
+
+    let r = await fetch(`${API_URL}/api/messages/${room._id}`, {
+        headers: { Authorization: "Bearer " + token }
+    });
+
+    let d = await r.json();
+    d.messages.forEach(addMsg);
+
+    socket.emit("join_room", room._id);
+}
+
+
+
+// =======================================================
+// SEND TEXT
+// =======================================================
+sendBtn.onclick = () => {
+    let t = messageInput.value.trim();
+    if (!t) return;
+
+    socket.emit("send_message", {
+        roomId: currentRoom._id,
+        sender: userId,
+        text: t,
+        replyTo: replyTarget ? replyTarget._id : null
+    });
+
+    messageInput.value = "";
+    replyBar.style.display = "none";
+    replyTarget = null;
+};
+
+
+// =======================================================
+// FILE SEND
+// =======================================================
+sendFileBtn.onclick = async () => {
+    let f = fileInput.files[0];
+    if (!f) return;
+    await uploadFile(f);
+    fileInput.value = "";
+};
+
+async function uploadFile(file) {
+    let fm = new FormData();
+    fm.append("file", file);
+
+    let r = await fetch(`${API_URL}/api/messages/upload`, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        body: fm
+    });
+
+    let d = await r.json();
+
+    socket.emit("send_message", {
+        roomId: currentRoom._id,
+        sender: userId,
+        file: d.url,
+        fileName: d.fileName,
+        fileType: d.fileType,
+        fileSize: d.fileSize,
+        replyTo: replyTarget ? replyTarget._id : null
+    });
+
+    replyTarget = null;
+    replyBar.style.display = "none";
+}
+
+// =======================================================
+// CAMERA — PHOTO + VIDEO + PREVIEW + EDITOR
+// =======================================================
+
+openCameraBtn.onclick = () => startCamera(false);
+openVideoBtn.onclick = () => startCamera(true);
+
+async function startCamera(isVideo) {
+    cameraModal.style.display = "flex";
+
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: isVideo
+    });
+
+    cameraPreview.srcObject = cameraStream;
+
+    cameraCaptureBtn.style.display = isVideo ? "none" : "inline-block";
+    cameraRecordBtn.style.display = isVideo ? "inline-block" : "none";
+    cameraStopBtn.style.display = "none";
+}
+
+// chụp ảnh
+cameraCaptureBtn.onclick = () => {
+    const v = cameraPreview;
+    const cv = cameraCanvas;
+
+    cv.width = v.videoWidth;
+    cv.height = v.videoHeight;
+
+    cv.getContext("2d").drawImage(v, 0, 0);
+
+    cv.toBlob(b => {
+        previewBlob = b;
+        previewType = "image";
+        stopCam();
+        openEditor();
+    }, "image/jpeg", 0.9);
+};
+
+// quay video
+cameraRecordBtn.onclick = () => {
+    videoChunks = [];
+
+    mediaRecorderVideo = new MediaRecorder(cameraStream);
+
+    mediaRecorderVideo.ondataavailable = e => videoChunks.push(e.data);
+
+    mediaRecorderVideo.start();
+
+    cameraRecordBtn.style.display = "none";
+    cameraStopBtn.style.display = "inline-block";
+};
+
+cameraStopBtn.onclick = () => {
+    mediaRecorderVideo.stop();
+
+    mediaRecorderVideo.onstop = () => {
+        previewBlob = new Blob(videoChunks, { type: "video/mp4" });
+        previewType = "video";
+
+        stopCam();
+        openEditor();
+    };
+};
+
+cameraCloseBtn.onclick = stopCam;
+
+function stopCam() {
+    cameraModal.style.display = "none";
+    if (cameraStream)
+        cameraStream.getTracks().forEach(t => t.stop());
+}
+
+// ================================
+// EDITOR PREVIEW (THÊM CHỮ)
+// ================================
+// =============================================
+//         EDITOR 2.0 — CHÈN & KÉO TEXT
+// =============================================
+
+// ===========================
+//  EDITOR TEXT CONFIG
+// ===========================
+let textX = 50;
+let textY = 50;
+let isDragging = false;
+let fontSize = 40;
+let textColor = "#ffffff";
+let baseImage = null;
+
+// ===========================
+//  OPEN EDITOR
+// ===========================
+function openEditor() {
+    editorModal.style.display = "flex";
+
+    const cv = editorCanvas;
+    const ctx = cv.getContext("2d");
+
+    editorText.value = "";
+    fontSize = 40;
+    textColor = "#ffffff";
+    textX = 60;
+    textY = 60;
+
+    const blobURL = URL.createObjectURL(previewBlob);
+
+    if (previewType === "image") {
+        baseImage = new Image();
+        baseImage.onload = () => {
+            cv.width = baseImage.width;
+            cv.height = baseImage.height;
+            ctx.drawImage(baseImage, 0, 0);
+        };
+        baseImage.src = blobURL;
+    } 
+    else if (previewType === "video") {
+
+        // Video không vẽ canvas — chỉ preview giả lập
+        baseImage = null;
+        cv.width = 480;
+        cv.height = 300;
+
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = "22px Arial";
+        ctx.fillText("Video quay xong sẽ được gửi ✔", 90, 150);
+    }
+}
+
+// ===========================
+//  REDRAW (IMAGE + TEXT)
+// ===========================
+function redrawEditor() {
+    const ctx = editorCanvas.getContext("2d");
+
+    ctx.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
+
+    if (baseImage) ctx.drawImage(baseImage, 0, 0);
+
+    if (editorText.value.trim()) {
+        ctx.font = `${fontSize}px Arial`;
+        ctx.fillStyle = textColor;
+        ctx.fillText(editorText.value, textX, textY);
+    }
+}
+
+// ===========================
+//  DRAG TEXT
+// ===========================
+editorCanvas.onmousedown = e => {
+    if (!editorText.value.trim()) return;
+
+    const rect = editorCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const ctx = editorCanvas.getContext("2d");
+    ctx.font = `${fontSize}px Arial`;
+
+    const w = ctx.measureText(editorText.value).width;
+
+    if (x >= textX && x <= textX + w && y >= textY - fontSize && y <= textY) {
+        isDragging = true;
+    }
+};
+
+editorCanvas.onmousemove = e => {
+    if (!isDragging) return;
+
+    const rect = editorCanvas.getBoundingClientRect();
+    textX = e.clientX - rect.left;
+    textY = e.clientY - rect.top;
+
+    redrawEditor();
+};
+
+editorCanvas.onmouseup = () => isDragging = false;
+editorCanvas.onmouseleave = () => isDragging = false;
+
+// ===========================
+//  TOOLS
+// ===========================
+editorText.oninput = redrawEditor;
+
+increaseFont.onclick = () => {
+    fontSize += 4;
+    redrawEditor();
+};
+
+decreaseFont.onclick = () => {
+    fontSize = Math.max(8, fontSize - 4);
+    redrawEditor();
+};
+
+colorPicker.oninput = e => {
+    textColor = e.target.value;
+    redrawEditor();
+};
+
+// ===========================
+//  SEND PREVIEW
+// ===========================
+sendPreview.onclick = async () => {
+
+    // ẢNH – xuất canvas (có chữ)
+    if (previewType === "image") {
+        editorCanvas.toBlob(async b => {
+            await uploadFile(new File([b], "edited.jpg", { type: "image/jpeg" }));
+        }, "image/jpeg", 0.9);
+    }
+    // VIDEO – gửi file gốc
+    else if (previewType === "video") {
+        await uploadFile(new File([previewBlob], "record.mp4", { type: "video/mp4" }));
+    }
+
+    editorModal.style.display = "none";
+    editorText.value = "";
+};
+
+// ===========================
+//  CANCEL
+// ===========================
+cancelPreview.onclick = () => {
+    editorModal.style.display = "none";
+    editorText.value = "";
+};
+
+
+
+
+
+// =======================================================
+// FULL VIEWER
+// =======================================================
+function openViewer(url) {
+    viewerImg.src = url;
+    imageViewer.style.display = "flex";
+}
+imageViewer.onclick = () =>
+    imageViewer.style.display = "none";
+
+
+
+// =======================================================
+// ADD MESSAGE UI (TEXT + FILE + STICKER + GIF)
+// =======================================================
+function addMsg(msg) {
+    const senderId = msg.sender?._id || msg.sender;
+    const isMe = senderId === userId;
+
+    let box = document.createElement("div");
+    box.className = "msg-box " + (isMe ? "me" : "other");
+    box.dataset.id = msg._id;
+
+    let bubble = document.createElement("div");
+    bubble.className = "msg " + (isMe ? "me" : "other");
+
+    // group name
+    if (currentRoom.type !== "private") {
+        let nameTag = document.createElement("div");
+        nameTag.style = `
+            font-size:12px;
+            color:#777;
+            margin-bottom:3px;
+            font-weight:bold;
+        `;
+        nameTag.innerText = msg.sender.fullName || "Unknown";
+        nameTag.style.textAlign = isMe ? "right" : "left";
+        bubble.appendChild(nameTag);
+    }
+
+    // reply preview
+    if (msg.replyTo) {
+        let rp = document.createElement("div");
+        rp.className = "reply-preview";
+        rp.style = `
+            padding:4px;
+            font-size:12px;
+            background:#eef;
+            margin-bottom:4px;
+            border-left:3px solid #57a9ff;
+            cursor:pointer;
+        `;
+
+        if (msg.replyTo.text)
+            rp.innerHTML = `<b>Trả lời:</b> ${msg.replyTo.text}`;
+
+        else if (msg.replyTo.fileType?.startsWith("image"))
+            rp.innerHTML =
+                `<b>Ảnh:</b><br><img src="${msg.replyTo.file}" style="width:70px;border-radius:4px;">`;
+
+        else if (msg.replyTo.fileType?.startsWith("video"))
+            rp.innerHTML =
+                `<b>Video:</b><br><video src="${msg.replyTo.file}" muted style="width:70px;border-radius:4px;"></video>`;
+
+        else
+            rp.innerHTML = `<b>Tệp:</b> ${msg.replyTo.fileName}`;
+
+        rp.onclick = () => jumpToMessage(msg.replyTo._id);
+        bubble.appendChild(rp);
+    }
+
+    // GIF Sticker
+    if (msg.fileType === "gif") {
+        let gif = document.createElement("img");
+        gif.src = msg.file;
+        gif.style.maxWidth = "150px";
+        gif.style.borderRadius = "8px";
+        gif.style.display = "block";
+        bubble.appendChild(gif);
+    }
+
+    // Sticker emoji
+    if (msg.isSticker && !msg.file) {
+        let s = document.createElement("div");
+        s.style = "font-size:40px;margin:5px;";
+        s.innerText = msg.text;
+        bubble.appendChild(s);
+    }
+
+    // text
+    if (msg.text && !msg.isSticker) {
+        let t = document.createElement("div");
+        t.innerText = msg.text;
+        bubble.appendChild(t);
+    }
+
+    // image
+    if (msg.fileType?.startsWith("image")) {
+        let img = document.createElement("img");
+        img.src = msg.file;
+        img.className = "chat-img";
+        img.onclick = () => openViewer(msg.file);
+        bubble.appendChild(img);
+    }
+
+    // video
+    if (msg.fileType?.startsWith("video")) {
+        let v = document.createElement("video");
+        v.src = msg.file;
+        v.controls = true;
+        v.className = "chat-video";
+        bubble.appendChild(v);
+    }
+
+    // file types
+    const ft = (msg.fileType || "").toLowerCase();
+    if (msg.file && !ft.startsWith("image") && !ft.startsWith("video") && ft !== "gif") {
+        let fileBox = document.createElement("div");
+        fileBox.style = `
+            background:#eef;
+            padding:10px;
+            border-radius:8px;
+            margin-top:6px;
+            display:flex;
+            align-items:center;
+            gap:10px;
+            cursor:pointer;
+            max-width:230px;
+        `;
+
+        let icon = "📄";
+        if (ft.includes("pdf")) icon = "📕";
+        if (ft.includes("sheet")) icon = "📊";
+        if (ft.includes("word")) icon = "📘";
+        if (ft.includes("zip") || ft.includes("rar")) icon = "🗂️";
+
+        fileBox.innerHTML = `
+            <span style="font-size:24px">${icon}</span>
+            <div>
+                <span style="font-weight:bold">${msg.fileName}</span><br>
+                <span style="color:#777;font-size:12px;">
+                    ${(msg.fileSize/1024).toFixed(1)} KB
+                </span>
+            </div>
+        `;
+
+        fileBox.onclick = () =>
+            window.open(msg.file, "_blank");
+
+        bubble.appendChild(fileBox);
+    }
+
+    // add bubble
+    box.appendChild(bubble);
+
+    // reaction container
+    let rc = document.createElement("div");
+    rc.className = "reaction-container";
+    box.appendChild(rc);
+
+    if (msg.reactions)
+        renderReactions(msg.reactions, rc);
+
+    // long press menu
+    let timer = null,
+        opened = false;
+
+    box.onmousedown = () => {
+        opened = false;
+        timer = setTimeout(() => {
+            opened = true;
+            openMenu(box, msg);
+        }, 500);
+    };
+    box.onmouseup = () => !opened && clearTimeout(timer);
+    box.onmouseleave = () => !opened && clearTimeout(timer);
+
+    messages.appendChild(box);
+    box.scrollIntoView();
+}
+
+
+// =======================================================
+// JUMP TO MESSAGE
+// =======================================================
+function jumpToMessage(id) {
+    let target = document.querySelector(`.msg-box[data-id="${id}"]`);
+    if (!target) return;
+
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+
+    target.classList.add("highlight-msg");
+    setTimeout(() => target.classList.remove("highlight-msg"), 2000);
+}
+
+
+// =======================================================
+// REACTION MENU
+// =======================================================
+const REA = ["👍","❤️","😂","😮","😢","😡"];
+
+function openMenu(box, msg) {
+    document.querySelector(".reaction-menu")?.remove();
+
+    let m = document.createElement("div");
+    m.className = "reaction-menu";
+
+    // emoji
+    REA.forEach(e => {
+        let s = document.createElement("span");
+        s.innerText = e;
+        s.onclick = () => {
+            socket.emit("react_message", {
+                messageId: msg._id,
+                emoji: e,
+                roomId: currentRoom._id,
+                user: userId
+            });
+            m.remove();
+        };
+        m.appendChild(s);
+    });
+
+    // reply
+    let rep = document.createElement("span");
+    rep.innerText = "💬";
+    rep.onclick = () => {
+        replyTarget = msg;
+
+        if (msg.text)
+            replyBar.innerHTML = `<b>Đang trả lời:</b> ${msg.text}`;
+
+        else if (msg.fileType?.startsWith("image"))
+            replyBar.innerHTML =
+                `<b>Reply ảnh:</b><br><img src="${msg.file}" style="width:120px;border-radius:5px;">`;
+
+        else if (msg.fileType?.startsWith("video"))
+            replyBar.innerHTML =
+                `<b>Reply video:</b><br>
+                 <video src="${msg.file}" style="width:120px;border-radius:5px;" muted></video>`;
+
+        else replyBar.innerHTML = `<b>Reply tệp:</b> ${msg.fileName}`;
+
+        replyBar.style.display = "block";
+        m.remove();
+    };
+    m.appendChild(rep);
+
+    let r = box.getBoundingClientRect();
+    m.style.top = (r.top - 50) + "px";
+    m.style.left = r.left + "px";
+
+    document.body.appendChild(m);
+
+    setTimeout(() => document.onclick = () => m.remove(), 300);
+}
+
+function renderReactions(arr, ct) {
+    ct.innerHTML = "";
+
+    let c = {};
+    arr.forEach(r => c[r.emoji] = (c[r.emoji] || 0) + 1);
+
+    Object.keys(c).forEach(e => {
+        let s = document.createElement("span");
+        s.className = "reaction-badge";
+        s.innerText = `${e} ${c[e]}`;
+        ct.appendChild(s);
+    });
+}
+</script>
+
